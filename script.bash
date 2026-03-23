@@ -1,10 +1,10 @@
 #!/bin/bash
 
 TARGET="http://localhost:80/health"
-CONCURRENCY=20
+CONCURRENCY=12
 REQUESTS=1000  
 
-echo "🔥 Launching $CONCURRENCY workers... Total requests: $(($CONCURRENCY * $REQUESTS))"
+echo "Launching $CONCURRENCY workers... Total requests: $(($CONCURRENCY * $REQUESTS))"
 
 send_reqs() {
     for i in $(seq 1 $REQUESTS); do

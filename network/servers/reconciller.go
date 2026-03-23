@@ -10,7 +10,7 @@ import (
 
 func (p *Manager) StartReconciler() {
 	go func() {
-		ticker := time.NewTicker(2 * time.Second)
+		ticker := time.NewTicker(1 * time.Second)
 		for range ticker.C {
 			p.Control.Mu.Lock()
 			currentCount := len(p.Control.Registry)
@@ -83,7 +83,7 @@ func (p *Manager) CheckHealth() {
 
 func (p *Manager) RemoveDeadServer(id string) {
 	p.Control.Mu.Lock()
-	fmt.Println("water")
+
 	if service, exists := p.Control.Registry[id]; exists {
 		proc, err := os.FindProcess(service.Pid)
 		proc.Kill()
@@ -106,7 +106,6 @@ func (p *Manager) PortsInUse() []int {
 
 	return portsInUse
 }
-
 func (m *Manager) MonitorAndScale() {
 	currTotal, _, currErrors := m.Metrics.GetStats()
 
@@ -116,22 +115,27 @@ func (m *Manager) MonitorAndScale() {
 	m.LastTotal = currTotal
 	m.LastErrors = currErrors
 
-	if deltaTotal < 20 {
-		return
+	rps := float64(deltaTotal) / 2.0
+
+	fmt.Printf("Traffic: %.2f RPS | Services: %d\n", rps, m.Control.NumberOfServices)
+
+	m.Control.Mu.Lock()
+	defer m.Control.Mu.Unlock()
+
+	if deltaTotal >= 20 {
+		errorRate := (float64(deltaErrors) / float64(deltaTotal)) * 100
+
+		if errorRate > 10.0 || rps/float64(m.Control.NumberOfServices) > 300 {
+			if m.Control.NumberOfServices < m.Control.MaxServices {
+				fmt.Printf("Scaling UP: Error Rate %.2f%% or High Load\n", errorRate)
+				m.Control.NumberOfServices++
+				return
+			}
+		}
 	}
 
-	errorRate := (float64(deltaErrors) / float64(deltaTotal)) * 100
-
-	fmt.Printf("Traffic: %.2f RPS | Error Rate: %.2f%%\n", float64(deltaTotal)/2.0, errorRate)
-	fmt.Printf("TotalServices: %d\n", m.Control.NumberOfServices)
-
-	if errorRate > 10.0 {
-		m.Control.Mu.Lock()
-		if m.Control.NumberOfServices < m.Control.MaxServices {
-			fmt.Printf("HIGH ERRORS (%.2f%%). Scaling UP to %d servers...\n",
-				errorRate, m.Control.NumberOfServices+1)
-			m.Control.NumberOfServices++
-		}
-		m.Control.Mu.Unlock()
+	if rps < 5.0 && m.Control.NumberOfServices > m.Control.MinServices {
+		fmt.Printf("LOW TRAFFIC (%.2f RPS). Scaling DOWN to %d...\n", rps, m.Control.NumberOfServices-1)
+		m.Control.NumberOfServices--
 	}
 }

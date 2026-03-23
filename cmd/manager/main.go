@@ -38,7 +38,6 @@ func NewFlag(count int, name string, pMin, pMax int) *Flag {
 
 // 30000–32767
 func main() {
-	servicCount := flag.Int("s_count", 1, "Number of instances for this service to run")
 
 	// if build we build compile and store the service
 	// if run we run the servers, based on user parameters
@@ -75,6 +74,11 @@ func main() {
 			return
 		}
 
+		if *maxPort-*minPort <= 10 {
+			fmt.Println("For auto atleast 10 ports are required.")
+			return
+		}
+
 		minServers := *minServices
 		maxServers := *maxServices
 
@@ -89,7 +93,7 @@ func main() {
 			return
 		}
 
-		sharedModel := proxyserver.NewProxyMain(*servicCount, *minPort, *maxPort, *mainPort, *ContainerId, minServers, maxServers)
+		sharedModel := proxyserver.NewProxyMain(minServers, *minPort, *maxPort, *mainPort, *ContainerId, minServers, maxServers)
 
 		metrics := proxyserver.NewTrafficMetrices()
 

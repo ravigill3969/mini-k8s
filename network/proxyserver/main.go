@@ -17,7 +17,6 @@ func NewProxyMain(num int, min int, max int, proxyPort int, id string, minServic
 		Minport:            min,
 		Maxport:            max,
 		PortForProxyServer: proxyPort,
-		NumberOfServices:   num,
 		Cid:                id,
 		Registry:           make(map[string]model.ServiceEntry),
 		PortsUsed:          []int{},
@@ -57,7 +56,7 @@ func (p *ProxyController) StartMainServer(t *TrafficMetricsModel) {
 		proxy.ModifyResponse = func(resp *http.Response) error {
 			if resp.StatusCode >= 200 && resp.StatusCode < 500 {
 				t.RecordSuccess()
-				fmt.Println(t.SuccessCount)
+
 			} else {
 				t.RecordFailure()
 			}

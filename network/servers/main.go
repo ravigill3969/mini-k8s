@@ -32,13 +32,8 @@ func (p *Manager) StartServers() {
 	}
 	p.Control.BinPath = path
 
-	if p.Control.Maxport-p.Control.Minport+1 < p.Control.NumberOfServices {
-		fmt.Printf("Either add %d more ports or reduce the count of services to %d", p.Control.NumberOfServices-p.Control.Maxport-p.Control.Minport+1, p.Control.Maxport-p.Control.Minport+1)
-		return
-	}
-
 	count := 0
-	for curPort := p.Control.Minport; curPort <= p.Control.Maxport && count < p.Control.NumberOfServices; curPort++ {
+	for curPort := p.Control.Minport; curPort <= p.Control.Maxport && count < p.Control.MinServices; curPort++ {
 		if p.RunServer(curPort) {
 			count++
 		} else {
@@ -46,6 +41,7 @@ func (p *Manager) StartServers() {
 		}
 	}
 
+	p.Control.NumberOfServices = count
 	fmt.Printf("Total servers started: %d\n", count)
 
 	go p.StartReconciler()
