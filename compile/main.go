@@ -15,6 +15,8 @@ func Compile(dirPath string) (string, error) {
 
 	uniqueID := uuid.New().String()
 	tempBin := fmt.Sprintf("./tmp_%s", uniqueID)
+	
+	fmt.Println(dirPath)
 
 	cmd := exec.Command("go", "build", "-o", tempPath+tempBin, dirPath)
 

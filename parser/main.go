@@ -29,5 +29,5 @@ func ConvertToJSON[T any](data string) (T, error) {
 }
 
 func BytesToString(data []byte) string {
-    return string(data)
+	return string(data)
 }

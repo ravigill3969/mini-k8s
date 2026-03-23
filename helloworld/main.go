@@ -4,24 +4,22 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 )
 
 func main() {
-	// ticker := time.NewTicker(5 * time.Second)
-	// defer ticker.Stop()
-
-	// for _ = range ticker.C {
-	// 	fmt.Println("hello world")
-	// }
+	port := os.Getenv("PORT")
+	serverIndexNumber := os.Getenv("SERVERINDEXNUMBER")
+	if port == "" {
+		fmt.Println("Port is required")
+	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/health", res)
 
-	mux.HandleFunc("/", res)
-
-	fmt.Println("listening")
-
-	if err := http.ListenAndServe(":8080", mux); err != nil {
-		log.Fatalln("Error: Starting server :: ", err)
+	fmt.Printf("number "+serverIndexNumber+" Service starting on :%s\n", port)
+	if err := http.ListenAndServe(":"+port, mux); err != nil {
+		log.Fatal(err)
 	}
 }
 

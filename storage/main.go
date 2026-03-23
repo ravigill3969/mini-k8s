@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"fmt"
+	"mini-k8s/parser"
 	"mini-k8s/storage/model"
 	"mini-k8s/utils"
 	"os"
@@ -76,4 +77,32 @@ func WriteMultipleEntriesInJSONEntry(data model.Registry) {
 		fmt.Println("Error writing to file:", err)
 		return
 	}
+}
+
+func BinLocationFromContainerID(containerID string) (string, bool) {
+	rawData, err := LoadAllJSONEntries()
+	if err != nil {
+		fmt.Println("Error: Reading file :: ", err)
+		return "", false
+	}
+	data := parser.BytesToString(rawData)
+
+	jsonData, err := parser.ConvertToJSON[model.Registry](data)
+
+	if err != nil {
+		fmt.Println("Error: Parsing JSON :: ", err)
+		return "", false
+	}
+
+	var path string
+
+	for _, e := range jsonData.Services {
+		if e.ID == containerID {
+			path = e.BinaryPath
+			break
+		}
+
+	}
+
+	return path, true
 }

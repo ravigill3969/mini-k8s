@@ -1,3 +1,10 @@
 {
-  "services": null
+  "services": [
+    {
+      "id": "7270b7dd-3ac3-4e46-94f3-06626536bbbc",
+      "name": "water",
+      "path": "/home/singh/projects-dev/go/mini-k8s/storage/bin/7270b7dd-3ac3-4e46-94f3-06626536bbbc.bin",
+      "created_at": "2026-03-22T11:08:07.38808266-04:00"
+    }
+  ]
 }
