@@ -3,36 +3,42 @@ package servers
 import (
 	"fmt"
 	"mini-k8s/network/model" // Use the model package for the struct
+	"mini-k8s/network/proxyserver"
 	"mini-k8s/storage"
 	"os"
 	"os/exec"
 )
 
-type MyManager struct {
-	*model.ProxyMain
+type Manager struct {
+	Control    *model.ProxyMain
+	Metrics    *proxyserver.TrafficMetricsModel
+	LastTotal  uint64
+	LastErrors uint64
 }
 
-func NewManager(data *model.ProxyMain) *MyManager {
-	return &MyManager{
-		ProxyMain: data,
+// Pass everything in here
+func NewManager(data *model.ProxyMain, metrics *proxyserver.TrafficMetricsModel) *Manager {
+	return &Manager{
+		Control: data,
+		Metrics: metrics,
 	}
 }
 
-func (p *MyManager) StartServers() {
-	path, exist := storage.BinLocationFromContainerID(p.ServiceID)
+func (p *Manager) StartServers() {
+	path, exist := storage.BinLocationFromContainerID(p.Control.Cid)
 	if !exist {
-		fmt.Println("Binary path not found for Cid:", p.ServiceID)
+		fmt.Println("Binary path not found for Cid:", p.Control.Cid)
 		return
 	}
-	p.BinPath = path
+	p.Control.BinPath = path
 
-	if p.Maxport-p.Minport+1 < p.NumberOfServices {
-		fmt.Printf("Either add %d more ports or reduce the count of services to %d", p.NumberOfServices-p.Maxport-p.Minport+1, p.Maxport-p.Minport+1)
+	if p.Control.Maxport-p.Control.Minport+1 < p.Control.NumberOfServices {
+		fmt.Printf("Either add %d more ports or reduce the count of services to %d", p.Control.NumberOfServices-p.Control.Maxport-p.Control.Minport+1, p.Control.Maxport-p.Control.Minport+1)
 		return
 	}
 
 	count := 0
-	for curPort := p.Minport; curPort <= p.Maxport && count < p.NumberOfServices; curPort++ {
+	for curPort := p.Control.Minport; curPort <= p.Control.Maxport && count < p.Control.NumberOfServices; curPort++ {
 		if p.RunServer(curPort) {
 			count++
 		} else {
@@ -41,14 +47,17 @@ func (p *MyManager) StartServers() {
 	}
 
 	fmt.Printf("Total servers started: %d\n", count)
-	
+
 	go p.StartReconciler()
 }
 
-func (p *MyManager) RunServer(port int) bool {
-	cmd := exec.Command(p.BinPath)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("PORT=%d", port), fmt.Sprintf("SERVERINDEXNUMBER=%d", 9))
-
+func (p *Manager) RunServer(port int) bool {
+	cmd := exec.Command(p.Control.BinPath)
+	cmd.Env = []string{
+		fmt.Sprintf("PORT=%d", port),
+		fmt.Sprintf("SERVERINDEXNUMBER=%d", 9),
+		"PATH=" + os.Getenv("PATH"),
+	}
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
@@ -57,17 +66,17 @@ func (p *MyManager) RunServer(port int) bool {
 		return false
 	}
 
-	uniqueID := fmt.Sprintf("%s-%d", p.ServiceID, port)
+	uniqueID := fmt.Sprintf("%s-%d", p.Control.Cid, port)
 	p.AddServiceToRegistry(uniqueID, port, cmd.Process.Pid)
 
 	return true
 }
 
-func (p *MyManager) AddServiceToRegistry(id string, port int, pid int) {
-	p.Mu.Lock()
-	defer p.Mu.Unlock()
+func (p *Manager) AddServiceToRegistry(id string, port int, pid int) {
+	p.Control.Mu.Lock()
+	defer p.Control.Mu.Unlock()
 
-	p.Registry[id] = model.ServiceEntry{
+	p.Control.Registry[id] = model.ServiceEntry{
 		ID:   id,
 		Port: port,
 		Pid:  pid,
@@ -76,11 +85,11 @@ func (p *MyManager) AddServiceToRegistry(id string, port int, pid int) {
 	fmt.Printf("[%s] Registered on port %d (PID: %d)\n", id, port, pid)
 }
 
-func (p *MyManager) KillServerByPort(cid string, port int) {
-	uniqueID := fmt.Sprintf("%s-%d", p.ServiceID, port)
-	p.Mu.Lock()
-	pid, exists := p.Registry[uniqueID]
-	p.Mu.Unlock()
+func (p *Manager) KillServerByPort(cid string, port int) {
+	uniqueID := fmt.Sprintf("%s-%d", p.Control.Cid, port)
+	p.Control.Mu.Lock()
+	pid, exists := p.Control.Registry[uniqueID]
+	p.Control.Mu.Unlock()
 
 	if !exists {
 		fmt.Printf("No server found on port %d\n", port)
@@ -89,13 +98,13 @@ func (p *MyManager) KillServerByPort(cid string, port int) {
 
 	fmt.Printf("Killing server on port %d (PID: %d)...\n", port, pid)
 
-	r := p.Registry[uniqueID]
+	r := p.Control.Registry[uniqueID]
 	process, err := os.FindProcess(r.Pid)
 	if err == nil {
 		process.Kill()
 	}
 
-	p.Mu.Lock()
-	delete(p.Registry, uniqueID)
-	p.Mu.Unlock()
+	p.Control.Mu.Lock()
+	delete(p.Control.Registry, uniqueID)
+	p.Control.Mu.Unlock()
 }

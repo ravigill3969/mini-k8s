@@ -6,11 +6,12 @@ import (
 	"mini-k8s/cmds/delete"
 	"mini-k8s/cmds/list"
 	"mini-k8s/compile"
-	proxy "mini-k8s/network/main"
+	"mini-k8s/network/proxyserver"
 	"mini-k8s/network/servers"
 	"mini-k8s/parser"
 	"mini-k8s/storage"
 	"mini-k8s/storage/model"
+	"mini-k8s/validate"
 
 	"time"
 )
@@ -46,9 +47,12 @@ func main() {
 	dirPath := flag.String("s_path", "is_required", "Path to the dir")
 
 	run := flag.Bool("run", false, "Run the servers")
-	minPort := flag.Int("minport", 30000, "Min port")
-	maxPort := flag.Int("maxport", 32767, "Max port")
+	minPort := flag.Int("minport", 30000, "Min port; default:30000")
+	maxPort := flag.Int("maxport", 32767, "Max port; default: 32767")
 	mainPort := flag.Int("mainport", 80, "Main port for proxy server")
+	auto := flag.Bool("auto", false, "Machine will go to 0 servers on no traffic and go as high as 10")
+	minServices := flag.Int("min_services", 1, "Servers running will be {minservices} if there is no traffic")
+	maxServices := flag.Int("max_services", 1, "Servers running will be {maxservices} if there is high traffic")
 
 	ContainerId := flag.String("cid", "is_required", "Container Id")
 
@@ -66,26 +70,34 @@ func main() {
 	}
 
 	if *run {
-		if *ContainerId == "is_required" {
-			fmt.Println("Error: Container ID (-cid) is required to run")
+		if *ContainerId == "" || *ContainerId == "is_required" {
+			fmt.Println("Error: Container ID (-cid) is required")
 			return
 		}
 
-		// initialize the model
-		sharedModel := proxy.NewProxyMain(*servicCount, *minPort, *maxPort, *mainPort, *ContainerId)
+		minServers := *minServices
+		maxServers := *maxServices
 
-		controller := proxy.ProxyController{
-			ProxyMain: sharedModel,
+		if *auto {
+			minServers = 1
+			maxServers = 10
+		}
+		err := validate.ValidateConfig(*minPort, *maxPort, minServers, maxServers)
+
+		if err != nil {
+			fmt.Println(err)
+			return
 		}
 
-		fmt.Printf("Starting %d instances of %s...\n", *servicCount, *ContainerId)
+		sharedModel := proxyserver.NewProxyMain(*servicCount, *minPort, *maxPort, *mainPort, *ContainerId, minServers, maxServers)
 
-		proxServers := servers.NewManager(sharedModel)
-		go proxServers.StartServers()
-		// start the servers AND the proxy
-		// (Note: You might want to run StartServers() before ProxyServerMain)
-		controller.ProxyServerMain()
-		return
+		metrics := proxyserver.NewTrafficMetrices()
+
+		mgr := servers.NewManager(sharedModel, metrics)
+		go mgr.StartServers()
+
+		controller := proxyserver.ProxyController{ProxyMain: sharedModel}
+		controller.StartMainServer(metrics)
 	}
 
 	if *dirPath == "is_required" {

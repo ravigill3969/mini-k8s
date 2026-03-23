@@ -8,34 +8,34 @@ import (
 	"time"
 )
 
-func (p *MyManager) StartReconciler() {
+func (p *Manager) StartReconciler() {
 	go func() {
-		ticker := time.NewTicker(2 * time.Second) // Check every 2 seconds
+		ticker := time.NewTicker(2 * time.Second)
 		for range ticker.C {
-			p.Mu.Lock()
-			currentCount := len(p.Registry)
-			desiredCount := p.NumberOfServices
-			p.Mu.Unlock()
+			p.Control.Mu.Lock()
+			currentCount := len(p.Control.Registry)
+			desiredCount := p.Control.NumberOfServices
+			p.Control.Mu.Unlock()
 
-			// 2. The Self-Healing Check
 			p.CheckHealth()
+			p.MonitorAndScale()
 
-			// 3. The Scaling Check
 			if currentCount < desiredCount {
 				fmt.Printf("Watchdog: Gap detected! Have %d, want %d. Starting new...\n", currentCount, desiredCount)
 				p.FillGaps(desiredCount - currentCount)
 			}
+
 		}
 	}()
 }
 
-func (p *MyManager) FillGaps(count int) {
+func (p *Manager) FillGaps(count int) {
 
 	requiredServers := count
 	portsInUse := p.PortsInUse()
 
-	min := p.Minport
-	for min < p.Maxport {
+	min := p.Control.Minport
+	for min < p.Control.Maxport {
 		if array.Has(min, portsInUse) {
 			min++
 			continue
@@ -52,11 +52,11 @@ func (p *MyManager) FillGaps(count int) {
 
 }
 
-func (p *MyManager) CheckHealth() {
-	p.Mu.Lock()
-	defer p.Mu.Unlock()
+func (p *Manager) CheckHealth() {
+	p.Control.Mu.Lock()
+	defer p.Control.Mu.Unlock()
 
-	for id, service := range p.Registry {
+	for id, service := range p.Control.Registry {
 		curPort := service.Port
 
 		httpUrl := fmt.Sprintf("http://localhost:%d/health", curPort)
@@ -71,8 +71,8 @@ func (p *MyManager) CheckHealth() {
 			if err != nil {
 				fmt.Println(err)
 			}
-			delete(p.Registry, id)
-			fmt.Println(len(p.Registry))
+			delete(p.Control.Registry, id)
+			fmt.Println(len(p.Control.Registry))
 
 		} else {
 			resp.Body.Close()
@@ -81,10 +81,10 @@ func (p *MyManager) CheckHealth() {
 	}
 }
 
-func (p *MyManager) RemoveDeadServer(id string) {
-	p.Mu.Lock()
+func (p *Manager) RemoveDeadServer(id string) {
+	p.Control.Mu.Lock()
 	fmt.Println("water")
-	if service, exists := p.Registry[id]; exists {
+	if service, exists := p.Control.Registry[id]; exists {
 		proc, err := os.FindProcess(service.Pid)
 		proc.Kill()
 		if err != nil {
@@ -92,17 +92,46 @@ func (p *MyManager) RemoveDeadServer(id string) {
 		}
 	}
 
-	delete(p.Registry, id)
+	delete(p.Control.Registry, id)
 
-	p.Mu.Unlock()
+	p.Control.Mu.Unlock()
 	fmt.Printf("Cleaned up %s. Reconciler will replace it soon...\n", id)
 }
 
-func (p *MyManager) PortsInUse() []int {
+func (p *Manager) PortsInUse() []int {
 	var portsInUse []int
-	for _, e := range p.Registry {
+	for _, e := range p.Control.Registry {
 		portsInUse = append(portsInUse, e.Port)
 	}
 
 	return portsInUse
+}
+
+func (m *Manager) MonitorAndScale() {
+	currTotal, _, currErrors := m.Metrics.GetStats()
+
+	deltaTotal := currTotal - m.LastTotal
+	deltaErrors := currErrors - m.LastErrors
+
+	m.LastTotal = currTotal
+	m.LastErrors = currErrors
+
+	if deltaTotal < 20 {
+		return
+	}
+
+	errorRate := (float64(deltaErrors) / float64(deltaTotal)) * 100
+
+	fmt.Printf("Traffic: %.2f RPS | Error Rate: %.2f%%\n", float64(deltaTotal)/2.0, errorRate)
+	fmt.Printf("TotalServices: %d\n", m.Control.NumberOfServices)
+
+	if errorRate > 10.0 {
+		m.Control.Mu.Lock()
+		if m.Control.NumberOfServices < m.Control.MaxServices {
+			fmt.Printf("HIGH ERRORS (%.2f%%). Scaling UP to %d servers...\n",
+				errorRate, m.Control.NumberOfServices+1)
+			m.Control.NumberOfServices++
+		}
+		m.Control.Mu.Unlock()
+	}
 }

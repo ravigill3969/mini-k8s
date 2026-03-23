@@ -9,14 +9,16 @@ type ServiceEntry struct {
 }
 
 type ProxyMain struct {
-	Minport             int
-	Maxport             int
-	PortForProxyServer  int
-	NumberOfServices    int
-	ServiceID           string
-	PortsUsed           []int
-	BinPath             string
-	Registry            map[string]ServiceEntry
-	Mu                  sync.Mutex
-	Counter             uint64
+	Minport            int
+	Maxport            int
+	PortForProxyServer int
+	NumberOfServices   int
+	Cid                string
+	PortsUsed          []int
+	BinPath            string
+	Registry           map[string]ServiceEntry
+	Mu                 sync.Mutex
+	Counter            uint64
+	MinServices        int
+	MaxServices        int
 }
