@@ -80,27 +80,3 @@ func (p *Manager) AddServiceToRegistry(id string, port int, pid int) {
 
 	fmt.Printf("[%s] Registered on port %d (PID: %d)\n", id, port, pid)
 }
-
-func (p *Manager) KillServerByPort(cid string, port int) {
-	uniqueID := fmt.Sprintf("%s-%d", p.Control.Cid, port)
-	p.Control.Mu.Lock()
-	pid, exists := p.Control.Registry[uniqueID]
-	p.Control.Mu.Unlock()
-
-	if !exists {
-		fmt.Printf("No server found on port %d\n", port)
-		return
-	}
-
-	fmt.Printf("Killing server on port %d (PID: %d)...\n", port, pid)
-
-	r := p.Control.Registry[uniqueID]
-	process, err := os.FindProcess(r.Pid)
-	if err == nil {
-		process.Kill()
-	}
-
-	p.Control.Mu.Lock()
-	delete(p.Control.Registry, uniqueID)
-	p.Control.Mu.Unlock()
-}

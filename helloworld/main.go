@@ -16,6 +16,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", res)
+	mux.HandleFunc("/special", specialRes)
 
 	fmt.Printf("number "+serverIndexNumber+" Service starting on :%s\n", port)
 	if err := http.ListenAndServe(":"+port, mux); err != nil {
@@ -24,6 +25,11 @@ func main() {
 }
 
 func res(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("Hello world"))
+}
+
+func specialRes(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("Hello world"))
 }

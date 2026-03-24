@@ -1,8 +1,8 @@
 #!/bin/bash
 
 TARGET="http://localhost:80/health"
-CONCURRENCY=12
-REQUESTS=1000  
+CONCURRENCY=5
+REQUESTS=1000 
 
 echo "Launching $CONCURRENCY workers... Total requests: $(($CONCURRENCY * $REQUESTS))"
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 )
 
 type ProxyController struct {
@@ -50,13 +51,21 @@ func (p *ProxyController) StartMainServer(t *TrafficMetricsModel) {
 		p.Counter++
 		p.Mu.Unlock()
 
-		targetURL, _ := url.Parse(fmt.Sprintf("http://localhost:%d", targetPort))
+		rawBase := fmt.Sprintf("http://localhost:%d", targetPort)
+		targetURL, _ := url.Parse(rawBase)
+
 		proxy := httputil.NewSingleHostReverseProxy(targetURL)
+
+		originalDirector := proxy.Director
+		proxy.Director = func(req *http.Request) {
+			originalDirector(req)
+			req.Host = targetURL.Host
+			req.URL.Path = r.URL.Path
+		}
 
 		proxy.ModifyResponse = func(resp *http.Response) error {
 			if resp.StatusCode >= 200 && resp.StatusCode < 500 {
 				t.RecordSuccess()
-
 			} else {
 				t.RecordFailure()
 			}
@@ -73,4 +82,16 @@ func (p *ProxyController) StartMainServer(t *TrafficMetricsModel) {
 
 	fmt.Printf("Proxy listening on :%d\n", port)
 	_ = http.ListenAndServe(fmt.Sprintf(":%d", port), http.HandlerFunc(proxyHandler))
+}
+
+func (p *ProxyController) GetURLForCurrentReq(userPath string, backendPort int) string {
+	cleanPath := userPath
+	if !strings.HasPrefix(cleanPath, "/") {
+		cleanPath = "/" + cleanPath
+	}
+
+	targetURL := fmt.Sprintf("http://localhost:%d%s", backendPort, cleanPath)
+
+	fmt.Println(targetURL)
+	return targetURL
 }

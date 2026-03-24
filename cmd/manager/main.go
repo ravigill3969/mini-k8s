@@ -104,11 +104,6 @@ func main() {
 		controller.StartMainServer(metrics)
 	}
 
-	if *dirPath == "is_required" {
-		fmt.Println("dirPath is required")
-		return
-	}
-
 	if *listFlag != "empty" {
 		list.ListMain(*listFlag)
 		return
@@ -116,6 +111,10 @@ func main() {
 
 	if *deleteFlag != "empty" {
 		delete.DeleteCmd(*deleteFlag)
+		return
+	}
+	if *dirPath == "is_required" {
+		fmt.Println("dirPath is required")
 		return
 	}
 

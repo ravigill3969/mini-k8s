@@ -19,6 +19,7 @@ func (p *Manager) StartReconciler() {
 
 			p.CheckHealth()
 			p.MonitorAndScale()
+			p.PortsInUse()
 
 			if currentCount < desiredCount {
 				fmt.Printf("Watchdog: Gap detected! Have %d, want %d. Starting new...\n", currentCount, desiredCount)
@@ -106,6 +107,7 @@ func (p *Manager) PortsInUse() []int {
 
 	return portsInUse
 }
+
 func (m *Manager) MonitorAndScale() {
 	currTotal, _, currErrors := m.Metrics.GetStats()
 
@@ -136,6 +138,69 @@ func (m *Manager) MonitorAndScale() {
 
 	if rps < 5.0 && m.Control.NumberOfServices > m.Control.MinServices {
 		fmt.Printf("LOW TRAFFIC (%.2f RPS). Scaling DOWN to %d...\n", rps, m.Control.NumberOfServices-1)
+		m.KillAServerOnScalingDown()
 		m.Control.NumberOfServices--
+	}
+}
+
+func (p *Manager) KillServerByPort(cid string, port int) {
+	uniqueID := fmt.Sprintf("%s-%d", p.Control.Cid, port)
+	p.Control.Mu.Lock()
+	pid, exists := p.Control.Registry[uniqueID]
+	p.Control.Mu.Unlock()
+
+	if !exists {
+		fmt.Printf("No server found on port %d\n", port)
+		return
+	}
+
+	fmt.Printf("Killing server on port %d (PID: %d)...\n", port, pid)
+
+	r := p.Control.Registry[uniqueID]
+	process, err := os.FindProcess(r.Pid)
+	if err == nil {
+		process.Kill()
+	}
+
+	p.Control.Mu.Lock()
+	delete(p.Control.Registry, uniqueID)
+	p.Control.Mu.Unlock()
+}
+
+func (p *Manager) KillAServerOnScalingDown() {
+
+	ports := p.PortsInUse()
+	if len(ports) == 0 {
+		fmt.Println("No ports in use!")
+		return
+	}
+
+	lastServerPort := ports[len(ports)-1]
+
+	var targetCID string
+	var targetPid int
+	found := false
+
+	for cid, entry := range p.Control.Registry {
+		if entry.Port == lastServerPort {
+			targetCID = cid
+			targetPid = entry.Pid
+			found = true
+			break
+		}
+	}
+
+	if found {
+		process, err := os.FindProcess(targetPid)
+		if err == nil {
+			err = process.Kill()
+			if err != nil {
+				fmt.Printf("Failed to kill PID %d: %v\n", targetPid, err)
+			}
+		}
+
+		delete(p.Control.Registry, targetCID)
+
+		fmt.Printf("Successfully scaled down: Killed service on port %d (PID: %d)\n", lastServerPort, targetPid)
 	}
 }
